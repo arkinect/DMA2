@@ -1,0 +1,22 @@
+build a venv first 
+
+Leave no comments
+open data to check if it needs to be cleaned
+decompose the data
+train the following models to predict energy demand: 
+    time series regression
+    holt winters
+    arima
+throw in a moving average and exponential moving average for initial review and graph it like a good boy
+use only the packages used in the example code. if you NEED another package, ask first.
+ADD NO MORE AND NO LESS DATA ANALYTICS METHODS THAN OUTLINED ABOVE i.e dont make a random models
+
+
+Second pass:
+have to attempt to forecast both the actual next value in the time series AND
+attempt to forecast the next change in timeseries. so where right now we're 
+attempting to predict the next energy demand, we're also going to predict 
+the next change in energy demand. 
+
+rules from above apply. 
+you may use markdown blocks to add simple titles. nothing else. 
