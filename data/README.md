@@ -1,7 +1,7 @@
 # PJM data
 
 PJM RTO hourly load, actual and forecast, for the 3 years from 2023-11-18 to 2026-11-18.
-Pulled from PJM Data Miner 2 (`api.pjm.com`) on 2026-11-18 with RJ's key (`PJM_API_KEY` in `Work\.env`; it is not stored anywhere in this folder).
+Pulled from PJM Data Miner 2 (`api.pjm.com`) on 2026-11-18.
 
 ## Files
 
@@ -35,9 +35,4 @@ PJM issues forecasts at 05:45, 09:45, 11:45, 17:45 and 23:45 EPT.
 
 ## Refresh
 
-From this folder run `python pull_load.py`. It always covers the 3 years ending today.
-
-- Windows that ended more than 100 days ago are read from `raw/` (gzip cache, 1.5 MB). A refresh makes 2 requests, plus 2 more when the start date moves into a new window.
-- `--refresh` ignores the cache and re-pulls everything (11 requests).
-- Requests go one at a time, 12 s apart (PJM's non-member limit is about 6 a minute), with no retries; any error stops the run.
-- `python check.py` re-runs the gap checks offline.
+The files are a fixed snapshot. Pulling them again needs a PJM Data Miner 2 API key and the feeds listed under Sources.
