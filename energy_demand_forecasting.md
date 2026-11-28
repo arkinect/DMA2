@@ -1,6 +1,6 @@
 # PJM Load Forecasting: Notes
 
-Companion to `energy_demand_forecasting.ipynb`. The notebook holds only code and section titles. This file explains each step and what the results say. Every figure comes from the notebook, except the backtest figures in section 3 and the conclusion, which come from `model_evaluation.ipynb`.
+Companion to `energy_demand_forecasting.ipynb`. The notebook holds only code and section titles. This file explains each step and what the results say. Every figure comes from the notebook or `data/README.md`, except the backtest figures in section 3 and the conclusion, which come from `model_evaluation.ipynb`.
 
 **Data:** hourly metered load for the PJM RTO, 2023-11-18 to 2026-11-16, from PJM Data Miner 2 (`data/PJM_RTO_load_actual_hourly.csv`).
 
@@ -50,7 +50,7 @@ Splits the series into a trend, a repeating seasonal pattern and leftover noise.
 
 - **Weekly (period 7):** the factors are 1.01 to 1.03 on weekdays and 0.95 on Saturday and Sunday. Weekend load is about 5% below an average day, and midweek load about 3% above it.
 - **Annual (period 365):** shows the summer and winter peaks and the spring and autumn lows.
-- **Components:** a table of every component by day, rounded to 2 decimals so the factors stay readable. The 365-day trend is blank for the first and last half-year because a centered 365-day average can't be computed near the ends of the series.
+- **Components:** a table of the observed load, both trends and both seasonal factors by day, rounded to 2 decimals so the factors stay readable. The 365-day trend is blank for the first and last half-year because a centered 365-day average can't be computed near the ends of the series.
 
 These two cycles are why Holt-Winters and ARIMA use a 7-day season, and why the regression uses month and day-of-week dummy variables.
 

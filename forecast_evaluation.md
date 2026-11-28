@@ -119,7 +119,7 @@ Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `mo
 - **The seasonal MA is at its limit:** ma.S.L7 = −1.000.
   - It cancels the seasonal difference, so in effect the model treats the weekly pattern as fixed.
   - The covariance matrix is near-singular, so its standard errors and p-values are unreliable.
-- **Pattern left in the residuals:** Ljung-Box p = 0.62 at lag 1, but p < 0.001 at lags 7 and 14.
+- **Pattern left in the residuals:** Ljung-Box finds nothing at lag 1, but p < 0.001 at lags 7 and 14.
 - **Non-normal residuals:** Jarque-Bera p < 0.001.
 - **Overconfident interval:** the 95% interval covers 91.2%.
 - **Not significantly better than the regression or Holt-Winters.** "Best" here is a ranking, not a proven difference.

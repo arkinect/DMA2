@@ -215,7 +215,7 @@ The model has an additive trend and a multiplicative 7-day season, with paramete
 
 - **In general:** these describe how each day's load depends on the previous day and on the same weekday a week earlier. An MA coefficient close to ±1 means the model is at its invertibility limit, which usually means the series was differenced more than it needed.
 - **Here:**
-  - The ordinary terms (AR −0.22, MA +0.57) and the seasonal AR (+0.17) are all significant and small to moderate in size. They capture short-term carry-over from one day to the next.
+  - The ordinary terms (AR −0.22, MA +0.57) capture short-term carry-over from one day to the next, and the seasonal AR (+0.17) links each day to the same weekday a week earlier. All are significant and small to moderate in size.
   - **The seasonal MA is −0.9999,** right at the limit. It almost exactly cancels the 7-day seasonal difference, so in effect the model treats the weekly pattern as fixed instead of something that drifts. This matches Holt-Winters' γ ≈ 0.
   - It also triggers the "covariance matrix is singular or near-singular" warning, and σ²'s standard error is 1.7 × 10⁻⁹. Present the coefficient sizes and signs, and don't rely on the p-values.
 
@@ -236,7 +236,7 @@ The model has an additive trend and a multiplicative 7-day season, with paramete
 - **In general:** a well-specified model's residual ACF should show bars inside the shaded band at every lag.
 - **Here:**
   - The first 8 residuals are skipped (d + D × 7 start-up residuals).
-  - Most bars are inside the band. The largest is −0.10 at lag 2; lags 3, 5, 6, 10, 14, 20, 21 and 35 just cross it, all below 0.10 in size.
+  - Most bars are inside the band. The largest is −0.10 at lag 2; lags 3, 5, 6, 10, 14, 20 and 35 just cross it, all below 0.10 in size.
   - With about 1,060 residuals the band is only about ±0.06 wide, so even small effects show up. The leftover structure is detectable but small.
 
 ### Residual distribution (Jarque-Bera, skew, kurtosis)
