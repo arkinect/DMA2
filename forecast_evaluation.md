@@ -1,6 +1,6 @@
 # Forecast Evaluation
 
-Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `model_evaluation.ipynb`, which fits the same models with the same settings.
+Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `model_evaluation.ipynb`, which fits the same models with the same settings, or from the model summaries printed in `energy_demand_forecasting.ipynb`.
 
 **Method**
 - **Test window:** the notebook's 28 days, 2026-10-20 to 2026-11-16.
@@ -56,12 +56,11 @@ Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `mo
 - It significantly beats every alternative over the backtest.
 
 **What doesn't**
-- **Autocorrelated residuals:** Durbin-Watson 0.37, lag-1 autocorrelation 0.82, Ljung-Box p < 0.001 at lags 1, 7 and 14. The OLS standard errors are too small.
-- **Some terms aren't significant under HAC,** although OLS shows every month at p < 0.01:
+- **Autocorrelated residuals:** Durbin-Watson 0.37, lag-1 autocorrelation 0.82, Ljung-Box p < 0.001 at lags 1, 7 and 14. The OLS standard errors for the months and the trend are too small.
+- **Some months aren't significant under HAC,** although OLS shows every month at p < 0.01:
   - June: p = 0.07
   - July: p = 0.21
   - August: p = 0.14
-  - Tuesday to Friday vs Monday: p = 0.02 to 0.84
 - **Non-normal residuals:** Jarque-Bera p < 1e-17.
 - **Overconfident interval:** the 95% interval covers only 89.3% of backtest actuals, and it's ±15,800 MW wide.
 - **Steps at month boundaries:** the forecast jumps by 6,125 MW from October to November, the gap between the two month coefficients.
@@ -106,7 +105,7 @@ Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `mo
 - **The weekday pattern dominates:** relative to Monday, the change is 5,258 to 11,601 MW lower on every other day, lowest on Saturday. All three models capture it, so their accuracy converges.
 - **Nothing else in the calendar predicts the change:**
   - month dummies jointly: HAC p = 0.14
-  - trend: p = 0.90
+  - trend: HAC p = 0.90
 - **ARIMA's edge on day 1:** it also uses yesterday's error (its MA term, 0.49).
 
 ### Can ARIMA be trusted?
@@ -119,7 +118,7 @@ Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `mo
 **What doesn't**
 - **The seasonal terms cancel:** ar.S.L7 = 1.000 and ma.S.L7 = −0.999.
   - The model sits on the stationarity boundary, and in effect it treats the weekly pattern as fixed.
-  - The covariance matrix is singular, so its standard errors and p-values are unreliable.
+  - The covariance matrix is near-singular, so its standard errors and p-values are unreliable.
 - **Pattern left in the residuals:** Ljung-Box p = 0.04 at lag 1 and p < 0.001 at lags 7 and 14.
 - **Non-normal residuals:** Jarque-Bera p < 0.001.
 - **Overconfident interval:** the 95% interval covers 92.9%.
@@ -130,6 +129,6 @@ Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `mo
 - **On the test window alone,** its direction accuracy is 60.7% (17 of 28), which is not significant (p = 0.34).
 
 **Verdict**
-- **Real but limited skill:** it predicts the weekday shape of the change, not the weather-driven part.
+- **Real but limited skill:** it predicts the weekday shape of the change, not the swings beyond it.
 - **The regression is an equally good choice** on squared error: simpler, and no parameter on a boundary.
 - **Don't rely on it for any single day's direction:** it's wrong about 1 day in 3.

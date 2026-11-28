@@ -7,7 +7,7 @@ For each feature, this guide gives:
 - **In general:** what the feature measures and how to read it for any model
 - **Here:** the value in this project and what it says about PJM demand
 
-Figures marked **(backtest)** come from `model_evaluation.ipynb`. Everything else is printed or plotted in the notebook.
+Figures marked **(evaluation notebook)** come from `model_evaluation.ipynb`: the 13-window backtest and the extra residual and coefficient tests. Everything else is printed or plotted in `energy_demand_forecasting.ipynb`.
 
 ---
 
@@ -17,7 +17,7 @@ A complete case for each model rests on three kinds of evidence:
 
 1. **Fit and diagnostics:** is the model well specified, and does it leave usable pattern in its residuals (the errors on the training data)? This comes from the model summaries, smoothing parameters, ACF plots and AIC.
 2. **Accuracy on the test set:** how close were the forecasts for the 28 held-out days? This comes from ME, MAE, RMSE, MAPE and the forecast plots.
-3. **Robustness:** does that accuracy hold up in other periods, or did one test window happen to suit one model? This comes from the 13-window backtest **(backtest)**.
+3. **Robustness:** does that accuracy hold up in other periods, or did one test window happen to suit one model? This comes from the 13-window backtest **(evaluation notebook)**.
 
 The models rank differently on 2 and 3. A strong presentation shows both and explains why they differ.
 
@@ -33,10 +33,10 @@ Each error is the actual load minus the forecast for one test day.
 
 | Measure | In general | What counts as good |
 |---|---|---|
-| **ME** (mean error) | Bias: the average error with signs kept. Positive means the forecasts were too low, negative means too high | Close to 0. Compare it with MAE: if \|ME\| ≈ MAE, almost all the error comes from bias, not random noise |
+| **ME** (mean error) | Bias: the average error with signs kept. Positive means the forecasts were too low, negative means too high | Close to 0. Compare it with MAE: if \|ME\| ≈ MAE, nearly all the errors have the same sign, so the model is biased |
 | **MAE** (mean absolute error) | Average size of the miss, in MW | Lower is better. It's easy to explain: "typically off by X MW" |
-| **RMSE** (root mean squared error) | Like MAE, but squaring makes large misses count more | Lower is better. RMSE ÷ MAE is about 1.25 when errors are evenly spread; a higher ratio means a few large misses dominate |
-| **MAPE** (mean absolute percentage error) | MAE as a percentage of actual load | Lower is better, and it doesn't depend on units. The models are ranked by MAPE. For daily load, under 3% is very good and 5–10% is typical for multi-week forecasts made without weather data |
+| **RMSE** (root mean squared error) | Like MAE, but squaring makes large misses count more | Lower is better. RMSE ÷ MAE is about 1.25 for normally distributed errors; a higher ratio means a few large misses dominate |
+| **MAPE** (mean absolute percentage error) | The average of each day's absolute error as a percentage of that day's actual load | Lower is better, and it doesn't depend on units. The models are ranked by MAPE |
 
 **Here:**
 
@@ -46,8 +46,8 @@ Each error is the actual load minus the forecast for one test day.
 | Holt-Winters | +2,193 | 2,735 | 0.80 | 4,327 | **1.58** | 3.08% |
 | ARIMA | −1,126 | 2,773 | 0.41 | 3,542 | 1.28 | 3.28% |
 
-- **Regression:** 90% of its error is bias. It was too high by a similar amount on most days, so its errors are consistent but offset.
-- **Holt-Winters:** 80% of its error is bias, in the other direction: it forecast too low. Its RMSE ÷ MAE of 1.58 means a few large misses.
+- **Regression:** \|ME\| is 90% of MAE. It was too high on almost every day, and by more after November 1.
+- **Holt-Winters:** \|ME\| is 80% of MAE, in the other direction: it forecast too low, more so in the later weeks. Its RMSE ÷ MAE of 1.58 means a few large misses.
 - **ARIMA:** the least biased, and the lowest RMSE of the three.
 - **Holt-Winters vs ARIMA:** 0.20 percentage points of MAPE apart, and ARIMA has the lower RMSE. That is effectively a tie on this test window.
 
@@ -79,7 +79,7 @@ The model is `load_mw ~ trend + C(month) + C(weekday)`. It predicts each day's l
 - **In general:** R² is the share of variation in the training data that the model explains. Adjusted R² lowers it for each extra predictor. A large gap between the two suggests too many predictors.
 - **Here:** R² is 0.637 and adjusted R² is 0.631.
   - The calendar alone explains about 64% of the day-to-day variation in load.
-  - The other 36% is mostly weather: hot and cold spells that no calendar variable can predict.
+  - The other 36% is variation the calendar can't explain.
   - The small gap shows that 18 predictors on 1,067 days is not overfitting.
 
 ### F-statistic
@@ -107,13 +107,13 @@ The model is `load_mw ~ trend + C(month) + C(weekday)`. It predicts each day's l
 - **Here:**
   - Every month and the trend are highly significant.
   - Tuesday to Friday are **not** significantly different from Monday (p from 0.18 to 0.87). Within the working week, load is roughly flat; only weekends stand out.
-  - Because the residuals are autocorrelated, every standard error here is too small. **(backtest)** With autocorrelation-robust (HAC) errors, June (p = 0.07), July (p = 0.21) and August (p = 0.14) are no longer significant.
+  - Because the residuals are autocorrelated, the standard errors for the months and the trend are too small. **(evaluation notebook)** With autocorrelation-robust (HAC) errors, June (p = 0.07), July (p = 0.21) and August (p = 0.14) are no longer significant, while Tuesday becomes significant (p = 0.02).
 
 ### Durbin-Watson
 
 - **In general:** measures how strongly each residual relates to the previous one. It runs from 0 to 4. A value of 2 means no relationship, and below about 1.5 means positive autocorrelation: errors come in runs.
-- **Here:** DW = 0.366, a lag-1 residual correlation of 0.82 **(backtest)**. That is severe. It means:
-  - **Errors come in runs.** When the model is wrong on one day it is wrong in the same direction for several days, because weather spells last several days.
+- **Here:** DW = 0.366, a lag-1 residual correlation of 0.82 **(evaluation notebook)**. That is severe. It means:
+  - **Errors come in runs.** When the model is wrong on one day it tends to be wrong in the same direction for several days.
   - **The statistical tests are too confident.** Standard errors, p-values and the prediction interval all assume independent errors.
   - **Useful information is left over.** Yesterday's load strongly predicts today's, and the regression ignores it. Holt-Winters and ARIMA use exactly that information, which is why they are much better one day ahead.
 
@@ -122,7 +122,7 @@ The model is `load_mw ~ trend + C(month) + C(weekday)`. It predicts each day's l
 - **In general:** these test whether the residuals are normally distributed. Normal residuals have skew 0 and kurtosis 3, and a significant Jarque-Bera result means they aren't normal. The prediction interval assumes normal residuals.
 - **Here:**
   - Skew is 0.49 and kurtosis 3.93, and the Jarque-Bera test is significant (p = 4 × 10⁻¹⁸).
-  - Positive skew means the large errors are mostly days when demand was much higher than predicted, such as heat waves and cold snaps.
+  - Positive skew means the largest errors are mostly days when demand was much higher than predicted.
   - The interval is therefore a little less reliable at the extremes. This is a minor point.
 
 ### Condition number warning
@@ -138,13 +138,13 @@ The model is `load_mw ~ trend + C(month) + C(weekday)`. It predicts each day's l
 ### Prediction interval
 
 - **In general:** a well-calibrated 95% interval should contain about 95% of the actual values, and it should usually get wider as the forecast reaches further ahead.
-- **Here:** **(backtest)** it contains 89.3% of the actuals across the 13 windows, although it is about 31,600 MW wide and stays the same width throughout. OLS has no idea that day 28 is harder to forecast than day 1, and with autocorrelated errors the band is too narrow.
+- **Here:** **(evaluation notebook)** it contains 89.3% of the actuals across the 13 windows, although it is about 31,600 MW wide and stays the same width throughout. OLS has no idea that day 28 is harder to forecast than day 1, and with autocorrelated errors the band is too narrow.
 
 ### Test errors
 
 - **Here:** MAPE is 4.48% and ME is −3,451. Most of that is the November step.
 
-### Backtest **(backtest)**
+### Backtest **(evaluation notebook)**
 
 Over 13 consecutive 28-day windows covering the last year:
 
@@ -153,7 +153,7 @@ Over 13 consecutive 28-day windows covering the last year:
 - Mean ME is −148, so there is almost no bias over the year.
 - It had the lowest MAPE in 6 of the 13 windows.
 
-The November 2026 overestimate is specific to that month, not a consistent bias.
+Over the year the errors average out, so the test-window overestimate isn't a consistent bias. Single windows still miss in either direction.
 
 ---
 
@@ -178,13 +178,13 @@ The model has an additive trend and a multiplicative 7-day season, with paramete
 | β (trend) | 0.006 | The trend is almost never updated |
 | γ (seasonality) | 0.000 | The weekly factors are fixed. They're estimated at the start and never change, so the weekly cycle is very stable |
 
-- **What to say:** the fitted Holt-Winters model is, in practice, "yesterday's level times a fixed weekly factor."
+- **What to say:** the fitted Holt-Winters model is, in practice, "yesterday's level times a fixed weekly factor, plus a slowly updated trend."
 
 ### Test errors
 
 - **Here:** MAPE is 3.08% (the best on the test set), ME is +2,193 and RMSE ÷ MAE is 1.58.
 
-### Backtest **(backtest)**
+### Backtest **(evaluation notebook)**
 
 - Mean MAPE is **11.03%** and the worst window is **29.29%** (Dec–Jan). Both are the weakest of the three, and the mean is worse than seasonal naive (10.91%).
 - It had the lowest MAPE in 4 of 13 windows: April–May, August, late September to October, and the test window.
@@ -197,7 +197,7 @@ The model has an additive trend and a multiplicative 7-day season, with paramete
 ### ACF of the raw series (inspection)
 
 - **In general:** the ACF shows how strongly the series relates to itself at each lag. Bars that decay slowly and stay above the shaded band mean the series isn't stationary: it wanders, so it needs differencing.
-- **Here:** it falls from 0.91 at lag 1 to only about 0.28 at lag 35, staying well above the band. The series is non-stationary.
+- **Here:** it falls from 0.91 at lag 1 to only about 0.28 at lag 35, where it is still at the edge of the band. The series is non-stationary.
 
 ### ACF and PACF after differencing (inspection)
 
@@ -231,20 +231,20 @@ The model has an additive trend and a multiplicative 7-day season, with paramete
 - **In general:** tests whether residual autocorrelations up to some lag are all zero. A p-value above 0.05 is what you want: it means no leftover pattern was detected.
 - **Here:**
   - In the summary, Q at lag 1 is 0.40 with p = 0.53, so the day-to-day carry-over is captured.
-  - **(backtest)** At lag 7, p = 0.004, and at lag 14, p < 0.001, so weekly structure is left.
+  - **(evaluation notebook)** At lag 7, p = 0.004, and at lag 14, p < 0.001, so weekly structure is left.
 
 ### Residual ACF (inspection)
 
 - **In general:** a well-specified model's residual ACF should show bars inside the shaded band at every lag.
 - **Here:**
-  - Clear spikes remain at the weekly lags 14, 21, 28 and 35 (up to about 0.22), plus a smaller one at lag 5.
-  - With about 1,066 residuals the band is only about ±0.06 wide, but spikes of 0.17–0.22 are real: part of the weekly pattern isn't captured, because the model has no seasonal difference.
+  - The largest spikes are at the weekly lags 21, 28 and 35 (about 0.17 to 0.22). Smaller ones are at lag 5 (−0.11) and lag 14 (0.10), and lags 10, 30 and 33 touch the band.
+  - With about 1,066 residuals the band is only about ±0.06 wide, but spikes of 0.17–0.22 at weekly lags are real: part of the weekly pattern isn't captured, because the model has no seasonal difference.
 
 ### Residual distribution (Jarque-Bera, skew, kurtosis)
 
 - **Here:**
   - Skew is 0.37 and kurtosis 4.79, and the Jarque-Bera test is significant, so the residuals have heavy tails.
-  - Most days are predicted well, but occasional days (weather events, holidays) are missed by much more than a normal distribution would expect.
+  - Most days are predicted well, but occasional days are missed by much more than a normal distribution would expect.
 
 ### Heteroskedasticity (H)
 
@@ -256,13 +256,13 @@ The model has an additive trend and a multiplicative 7-day season, with paramete
 - **In general:** an ARIMA interval should widen as the horizon increases.
 - **Here:**
   - The forecast has a weak weekly shape for about two weeks, then goes flat at about 87,000 MW. Its seasonal MA terms reach back only 14 days, so after that there is no weekly pattern left in the forecast.
-  - **(backtest)** The interval averages about 18,800 MW wide on day 1 and 69,400 MW on day 28, and it contains 94.2% of actuals, close to the 95% target.
+  - **(evaluation notebook)** The interval averages about 18,800 MW wide on day 1 and 69,400 MW on day 28, and it contains 94.2% of actuals, close to the 95% target.
 
 ### Test errors
 
 - **Here:** MAPE is 3.28%, ME is −1,126 and RMSE ÷ MAE is 1.28. It has the lowest RMSE on the test set.
 
-### Backtest **(backtest)**
+### Backtest **(evaluation notebook)**
 
 - Mean MAPE is **10.29%**, median 7.34%, and the worst window is **23.14%** (Feb–Mar).
 - It had the lowest MAPE in 3 of 13 windows.
@@ -275,7 +275,7 @@ The model has an additive trend and a multiplicative 7-day season, with paramete
 ### Combined forecast plot (inspection)
 
 - Holt-Winters reproduces the full weekend dips. ARIMA's dips are much shallower in the first two weeks, and after that its line is flat.
-- The regression runs above the actual load from November 1, with the month step clearly visible.
+- The regression runs above the actual load on almost every test day, by more from November 1, where the month step is clearly visible.
 - In the last week the load rises. Holt-Winters and ARIMA stay below it; the regression, already too high, meets it.
 
 ### Test-set ranking
@@ -283,7 +283,7 @@ The model has an additive trend and a multiplicative 7-day season, with paramete
 - By MAPE: Holt-Winters first (3.08%), ARIMA second (3.28%), the regression third (4.48%).
 - Holt-Winters and ARIMA are 0.20 percentage points apart, and ARIMA has the lower RMSE. **Present it as a tie.**
 
-### Accuracy by forecast horizon **(backtest)**
+### Accuracy by forecast horizon **(evaluation notebook)**
 
 Mean absolute error in MW across all 13 backtest windows, split by how far ahead each day was:
 
@@ -302,7 +302,7 @@ Mean absolute error in MW across all 13 backtest windows, split by how far ahead
   - Over the first week, the regression is already ahead on average, and it stays ahead in every later week.
   - Each horizon has only 13 forecasts, one per window, so treat these as rough.
 
-### Robustness over a year **(backtest)**
+### Robustness over a year **(evaluation notebook)**
 
 | | Regression | Holt-Winters | ARIMA |
 |---|---|---|---|
@@ -329,20 +329,20 @@ A suggested order:
 2. **The three models, and what each assumes:**
    - The regression predicts from the calendar.
    - Holt-Winters and ARIMA carry the latest level forward and add the weekly pattern.
-   - Use the Holt-Winters parameters (α = 1, γ ≈ 0) to show that it is, in effect, "yesterday's level times a fixed weekly shape."
+   - Use the Holt-Winters parameters (α = 1, γ ≈ 0) to show that it is, in effect, "yesterday's level times a fixed weekly shape, plus a slow trend."
 3. **Diagnostics, one slide per model:**
    - Regression: R² 0.64, coefficients that make sense, DW 0.37, so its inference isn't reliable.
    - Holt-Winters: parameter interpretation, no interval.
    - ARIMA: ACF/PACF, the `auto_arima` choice, clean lag-1 residuals but weekly spikes left, and a forecast that goes flat after two weeks.
 4. **The test-set result.** Show the combined forecast plot and error table. Holt-Winters ≈ ARIMA at about 3.1–3.3% MAPE, and the regression at 4.5% with a clear bias and the November 1 step.
-5. **The twist: robustness.** Show the backtest table and the horizon table. The level-following models win only in flat periods and in the first day or two.
+5. **The twist: robustness.** Show the backtest table and the horizon table. The level-following models win only in flat periods and on the first day.
 6. **Recommendation and limitations.** See below.
 
 ---
 
 ## Recommendation
 
-**For forecasting average daily load four weeks ahead, use the time series regression.**
+**For forecasting average daily load four weeks ahead, use the time series regression.** **(evaluation notebook)**
 
 - Across a year of 28-day forecasts it was the most accurate (mean MAPE 7.35% vs 10.29% and 11.03%), and significantly so (p = 0.007 vs ARIMA, p = 0.018 vs Holt-Winters).
 - It was the most reliable: its worst window was 11.83%, vs 23.14% and 29.29%.
@@ -357,7 +357,7 @@ A suggested order:
 
 **When to choose a different model:**
 
-- **For next-day forecasts, use Holt-Winters or ARIMA.** They are about twice as accurate one day ahead (MAE about 4,300–4,400 MW vs 8,924 MW). ARIMA also gives an interval, but its forecast goes flat after two weeks.
+- **For next-day forecasts, use Holt-Winters or ARIMA.** **(evaluation notebook)** They are about twice as accurate one day ahead (MAE about 4,300–4,400 MW vs 8,924 MW). ARIMA also gives an interval, but its forecast goes flat after two weeks.
 - **If you must judge on the test set alone,** Holt-Winters wins narrowly by MAPE. Present it as a tie with ARIMA, and point out that the backtest reverses the ranking.
 
-**Biggest limitation for all three:** none uses weather data. Weather drives the remaining error, including the large winter misses in the backtest.
+**Biggest limitation for all three:** they use only the calendar and past load, so none of them can anticipate a hot or cold spell.
