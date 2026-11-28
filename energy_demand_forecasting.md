@@ -10,7 +10,7 @@ Companion to `energy_demand_forecasting.ipynb`. The notebook holds only code and
 
 ### Data
 
-- Imports pandas and numpy for data handling, matplotlib for plots, pmdarima for the ARIMA order search, and statsmodels for the decomposition, regression, Holt-Winters, ARIMA and the ACF/PACF plots.
+- Imports pandas and numpy for data handling, matplotlib for plots, and statsmodels for the decomposition, regression, Holt-Winters, ARIMA and the ACF/PACF plots.
 - Loads 26,280 hourly rows with four columns:
   - `hour_beginning_ept`: local Eastern time, which shifts with daylight saving
   - `hour_beginning_utc`: UTC time, which never shifts
@@ -96,21 +96,21 @@ These two cycles are why Holt-Winters and ARIMA use a 7-day season, and why the 
 
 1. **ACF:** the raw series' autocorrelation decays very slowly (about 0.91 at lag 1, still about 0.28 at lag 35), so the series isn't stationary and needs differencing.
 2. **Differenced ACF/PACF:** after a first difference and a 7-day seasonal difference, there are spikes at lags 1 and 7, which suggests low-order regular and seasonal terms.
-3. **Order search:** `pm.auto_arima(train, seasonal=True, m=7, trace=True)`, as in the class example. Its stepwise search by AIC chose ARIMA(1,1,2)(0,0,2)₇ with no constant, AIC 21,050.4. It took one regular difference (d = 1) but no seasonal difference (D = 0), and models the week with two seasonal MA terms instead.
-4. **Fit:** all five coefficients are significant, but statsmodels warns that the covariance matrix is near-singular, so the standard errors aren't reliable. The Ljung-Box p-value at lag 1 is 0.53.
-5. **Residual ACF:** plotted after skipping the first residual (d + D × 7 = 1 start-up residual). Spikes remain at weekly lags 14, 21, 28 and 35, so part of the weekly pattern is not captured.
-6. **Forecast:** 28 days ahead with a 95% interval. Its weekend dips are shallow, and because the two seasonal MA terms reach back only 14 days, after about two weeks the forecast has no weekly shape left and goes flat.
-7. **Test errors:** MAPE 3.28%, ME −1,126.
+3. **Order:** chosen by hand from these plots and fitted directly, as in the class example: ARIMA(1,1,1)(1,1,1)₇, with one regular and one 7-day seasonal difference and an AR and an MA term in each part. AIC 20,816.4.
+4. **Fit:** all four coefficients are significant. The seasonal MA is −0.9999, at its limit: it almost cancels the seasonal difference, so in effect the weekly pattern is fixed. statsmodels warns that the covariance matrix is near-singular, so the standard errors aren't reliable. The Ljung-Box p-value at lag 1 is 0.62.
+5. **Residual ACF:** plotted after skipping the first 8 residuals (d + D × 7 start-up residuals). Most bars are inside the band; the largest, at lag 2, is about −0.10.
+6. **Forecast:** 28 days ahead with a 95% interval. It keeps the weekly shape for all 28 days and stays close to Holt-Winters.
+7. **Test errors:** MAPE 2.26%, ME +1,504.
 
 ### Comparison
 
 | Model | ME | MAE | RMSE | MAPE |
 |---|---|---|---|---|
-| **Holt-Winters** | +2,193 | **2,735** | 4,327 | **3.08%** |
-| ARIMA | −1,126 | 2,773 | **3,542** | 3.28% |
+| **ARIMA** | **+1,504** | **1,999** | **3,345** | **2.26%** |
+| Holt-Winters | +2,193 | 2,735 | 4,327 | 3.08% |
 | Regression | −3,451 | 3,826 | 4,556 | 4.48% |
 
-On this single test window Holt-Winters has the lowest MAPE and ARIMA the lowest RMSE. The two are close, and both are well ahead of the regression.
+On this single test window ARIMA is the most accurate on every measure. Holt-Winters is second, and both are well ahead of the regression.
 
 ---
 
@@ -128,15 +128,15 @@ On this single test window Holt-Winters has the lowest MAPE and ARIMA the lowest
   - Relative to Monday, the change is 5,258 to 11,601 MW lower on every other day, lowest on Saturday. Load rises from Sunday to Monday and falls into the weekend.
   - No month is significant (p ≥ 0.13), and the trend is zero (p = 0.92).
 - **Holt-Winters:** additive trend and additive 7-day season. α = 0.0006, β = 0.0006, γ = 0.066: the level and trend barely update, and the weekly pattern updates slowly.
-- **ARIMA:** `auto_arima` chose ARIMA(0,0,1)(1,0,1)₇ with a constant.
-  - The seasonal AR (1.000) and seasonal MA (−0.999) cancel each other out, so the model sits on the stationarity boundary and its standard errors aren't reliable.
-  - The Ljung-Box p-value at lag 1 is 0.04, so some day-to-day pattern is left.
+- **ARIMA:** chosen by hand, ARIMA(1,0,1)(0,1,1)₇: a 7-day seasonal difference, with AR and MA terms.
+  - The seasonal MA is −1.000, at its limit: it cancels the seasonal difference, so in effect the weekly pattern of the change is fixed. Its standard errors aren't reliable.
+  - The Ljung-Box p-value at lag 1 is 0.60.
 
 ### Comparison
 
 | Model | ME | MAE | RMSE | MAPE |
 |---|---|---|---|---|
-| **ARIMA** | +311 | **947** | 1,376 | **162.4%** |
+| **ARIMA** | +325 | **947** | 1,386 | **160.6%** |
 | Regression | +2 | 1,026 | **1,349** | 200.0% |
 | Holt-Winters | +569 | 1,487 | 2,039 | 247.4% |
 
@@ -150,10 +150,10 @@ A single 28-day window is weak evidence for picking a winner. `model_evaluation.
 
 | Mean MAPE over 13 windows | Regression | Holt-Winters | ARIMA |
 |---|---|---|---|
-| Load | **7.35%** | 11.03% | 10.29% |
-| Change | 276.9% | 252.3% | **221.7%** |
+| Load | **7.35%** | 11.03% | 11.10% |
+| Change | 276.9% | 252.3% | **231.9%** |
 
-- **For the load, the ranking reverses.** Holt-Winters and ARIMA carry the latest level forward, which works in flat periods like the test window but misses by 17–29% when a window crosses into or out of winter. The regression knows the yearly shape through its month dummies, and its worst window MAPE is 11.83%.
+- **For the load, the ranking reverses.** Holt-Winters and ARIMA carry the latest level forward, which works in flat periods like the test window but misses by 22–30% when a window crosses into or out of winter. The regression knows the yearly shape through its month dummies, and its worst window MAPE is 11.83%.
 - **For the change,** ARIMA ranks first by MAPE, but its squared errors are not significantly different from the other two.
 
 ---
@@ -161,8 +161,8 @@ A single 28-day window is weak evidence for picking a winner. `model_evaluation.
 ## 4. Issues
 
 1. **The regression's statistical tests aren't reliable.** With strongly autocorrelated residuals (Durbin-Watson 0.37), the OLS p-values for the months and the trend, and the 95% interval, overstate how certain the model is.
-2. **The load ARIMA leaves part of the weekly pattern unmodelled.** `auto_arima` chose no seasonal difference and two seasonal MA terms, so the residuals still have spikes at weekly lags and the forecast goes flat after about two weeks. Its covariance matrix is also near-singular.
-3. **The change ARIMA is on a boundary.** Its seasonal AR (1.000) and MA (−0.999) cancel, and its covariance matrix is near-singular.
+2. **The load ARIMA's seasonal MA is at its limit.** ma.S.L7 = −0.9999 almost cancels the seasonal difference, and the covariance matrix is near-singular, so its standard errors aren't reliable. Ljung-Box tests in `model_evaluation.ipynb` still find weekly structure in the residuals (p < 0.001 at lags 7 and 14).
+3. **The change ARIMA has the same issue.** Its seasonal MA is −1.000 and its covariance matrix is near-singular.
 4. **Holt-Winters adapts mainly its level.** α = 1 and γ ≈ 0 mean "yesterday's level times a fixed weekly factor, plus a slowly updated trend", and it has no prediction interval.
 5. **MAPE is unstable for the change series,** because many actual changes are near zero.
 6. **No weather data.** The models use only the calendar and past load, so none of them can anticipate a hot or cold spell.
@@ -171,7 +171,7 @@ A single 28-day window is weak evidence for picking a winner. `model_evaluation.
 
 - **Cleaning:** very little was needed. There were no missing values or gaps. `is_verified` was dropped, and averaging to EPT days handled the 23-hour and 25-hour daylight saving days.
 - **Initial review:** the SMA and EMA show a strong annual cycle with summer and winter peaks. The multiplicative decomposition adds a weekly cycle (weekends about 5% below an average day), and the regression trend adds about 3,300 MW a year.
-- **On the 28-day test set,** Holt-Winters had the lowest MAPE (3.08%), just ahead of ARIMA (3.28%). The regression was weakest (4.48%) and forecast November too high.
-- **Across a year of 28-day backtests,** the regression was most accurate for the load (mean MAPE 7.35%, vs 10.29% for ARIMA and 11.03% for Holt-Winters) and never failed badly.
+- **On the 28-day test set,** ARIMA had the lowest MAPE (2.26%), ahead of Holt-Winters (3.08%). The regression was weakest (4.48%) and forecast November too high.
+- **Across a year of 28-day backtests,** the regression was most accurate for the load (mean MAPE 7.35%, vs 11.03% for Holt-Winters and 11.10% for ARIMA) and never failed badly.
 - **For the change,** ARIMA ranks first by MAPE, but the three models are statistically tied.
 - **Which model is "best" depends on the horizon and the time of year.** None of the three uses weather data.
