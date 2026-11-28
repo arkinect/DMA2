@@ -1,16 +1,16 @@
 # PJM Load Forecasting: Notes
 
-Companion to `energy_demand_forecasting.ipynb`. The notebook holds only code and section titles. This file explains each step and adds an analysis of how the models perform.
+Companion to `energy_demand_forecasting.ipynb`. The notebook holds only code and section titles. This file explains each step and what the results say. Every figure comes from the notebook, except the backtest figures in section 3, which come from `model_evaluation.ipynb`.
 
 **Data:** hourly metered load for the PJM RTO, 2023-11-18 to 2026-11-16, from PJM Data Miner 2 (`data/PJM_RTO_load_actual_hourly.csv`).
 
 ---
 
-## 1. Walkthrough
+## 1. Forecasting the Load
 
 ### Data
 
-- Imports pandas and numpy for data handling, matplotlib for plots, and statsmodels for the decomposition, regression, Holt-Winters, ARIMA and the ACF/PACF plots.
+- Imports pandas and numpy for data handling, matplotlib for plots, pmdarima for the ARIMA order search, and statsmodels for the decomposition, regression, Holt-Winters, ARIMA and the ACF/PACF plots.
 - Loads 26,280 hourly rows with four columns:
   - `hour_beginning_ept`: local Eastern time, which shifts with daylight saving
   - `hour_beginning_utc`: UTC time, which never shifts
@@ -38,23 +38,19 @@ The data is almost clean. The only things to deal with are the useless flag and 
 
 ### Moving Averages
 
+All moving averages run on the daily series, so a window of 30 is 30 days.
+
 - **SMA:** 7-day and 30-day simple rolling averages. The 7-day average removes the weekday/weekend swing. The 30-day average shows the yearly shape, with two peaks a year: summer (air conditioning) and winter (heating). Spring and autumn are low.
 - **EMA:** 7-day and 30-day exponential moving averages, which weight recent days more heavily.
 - **SMA vs EMA:** the EMA responds to changes sooner. The SMA lags by about half its window, roughly 15 days for the 30-day average.
 
 ### Decomposition
 
-Splits the series into a trend, a repeating seasonal pattern and leftover noise, adding them together (additive model).
+Splits the series into a trend, a repeating seasonal pattern and leftover noise. The model is multiplicative: trend × seasonal × noise, so each seasonal value is a factor, where 1.00 is an average day.
 
-- **Weekly (period 7):** the effect of each day of the week compared with an average day:
-
-  | Mon | Tue | Wed | Thu | Fri | Sat | Sun |
-  |---|---|---|---|---|---|---|
-  | +1,265 | +2,351 | +2,421 | +2,314 | +978 | −4,270 | −5,059 |
-
-  From the busiest weekday to Sunday is a swing of about 7,500 MW.
-- **Annual (period 365):** the yearly pattern is much larger, about ±20,000 MW. It peaks in July and January and is lowest in April/May and October. The 365-day trend rises from about 90,600 MW in mid-2024 to about 97,300 MW in mid-2026 (about 7%), which is consistent with load growth in PJM.
-- **Components:** a table of every component by day. The 365-day trend is blank for the first and last half-year because a centered 365-day average can't be computed near the ends of the series.
+- **Weekly (period 7):** the factors are 1.01 to 1.03 on weekdays and 0.95 on Saturday and Sunday. Weekend load is about 5% below an average day, and midweek load about 3% above it.
+- **Annual (period 365):** shows the summer and winter peaks and the spring and autumn lows.
+- **Components:** a table of every component by day, rounded to 2 decimals so the factors stay readable. The 365-day trend is blank for the first and last half-year because a centered 365-day average can't be computed near the ends of the series.
 
 These two cycles are why Holt-Winters and ARIMA use a 7-day season, and why the regression uses month and day-of-week dummy variables.
 
@@ -66,7 +62,7 @@ These two cycles are why Holt-Winters and ARIMA use a 7-day season, and why the 
   - **ME:** average error. It shows bias: a negative ME means the model forecast too high.
   - **MAE:** average size of the error.
   - **RMSE:** like MAE, but larger errors count more.
-  - **MAPE:** average error as a percentage of the actual load.
+  - **MAPE:** average error as a percentage of the actual load. The models are ranked by MAPE.
 
 ### Regression
 
@@ -76,158 +72,106 @@ These two cycles are why Holt-Winters and ARIMA use a 7-day season, and why the 
   - `C(weekday)` adds 6 day-of-week dummy variables, compared against Monday
 - **Fit:**
   - R² = 0.637.
-  - The trend is about +9.1 MW per day.
-  - July is the only month above January. October (−26,250) and April (−25,520) are the lowest.
-  - Saturday is about −5,380 and Sunday about −6,140 relative to Monday. Tuesday to Friday are not significantly different from Monday (p > 0.18).
-- **Forecast:** a point forecast with a 95% prediction interval.
-- **Test errors:** MAPE 4.48%, ME −3,451. The model forecast too high, consistently.
+  - The trend is +9.11 MW per day, about 3,300 MW a year.
+  - July is the only month above January (+3,563). October (−26,246) and April (−25,517) are the lowest.
+  - Saturday is −5,383 and Sunday −6,141 relative to Monday. Tuesday to Friday are not significantly different from Monday (p ≥ 0.18).
+- **Forecast:** a point forecast with a 95% prediction interval. The forecast steps up by 6,125 MW on November 1, when the month dummy switches from October to November.
+- **Test errors:** MAPE 4.48%, ME −3,451. The model forecast too high.
 
 ### Holt-Winters
 
-- **Fit:** additive trend that flattens out over time (damped), additive 7-day seasonality, and smoothing parameters estimated by statsmodels:
+- **Fit:** additive trend, multiplicative 7-day season, as in the class's multiplicative example. statsmodels estimates the smoothing parameters:
 
   | Parameter | Value | Meaning |
   |---|---|---|
-  | α (level) | 0.991 | The level follows the most recent day almost exactly |
-  | β (trend) | 0.000 | The trend is never updated |
-  | γ (seasonality) | 0.009 | The weekly pattern almost never changes |
-  | φ (damping) | 0.800 | The trend dies out quickly. 0.8 is the lowest value statsmodels allows (its range is 0.8 to 0.995), so the estimate is pinned at that limit |
+  | α (level) | 1.000 | The level is the most recent day |
+  | β (trend) | 0.006 | The trend barely updates |
+  | γ (seasonality) | 0.000 | The weekly factors never change |
 
-- **Forecast:** a point forecast only, with no interval.
-- **Test errors:** MAPE 2.43%, ME +703.
+  In practice the model is "yesterday's level, times a fixed weekly factor, plus a slow trend."
+- **Forecast:** a point forecast only, with no interval. It follows the weekly shape but runs below the actual load in the last two weeks.
+- **Test errors:** MAPE 3.08%, ME +2,193. The model forecast too low.
 
 ### ARIMA
 
-1. **ACF:** the raw series' autocorrelation decays very slowly, which means it isn't stationary and needs differencing.
-2. **Differenced ACF/PACF:** after a first difference and a 7-day seasonal difference, spikes at lags 1 and 7 suggest low-order terms in both the regular and the seasonal part.
-3. **Order selection:** six candidate models, all with d = 1 and D = 1, are compared by AIC. Because they share the same differencing, their AIC values can be compared directly. The lowest is ARIMA(1,1,1)(1,1,1)₇ with AIC 20,816.
-4. **Fit:** all four coefficients are significant. The Ljung-Box p-value at lag 1 is 0.62, so there is no leftover autocorrelation at lag 1. The seasonal MA term is −0.9999, discussed under [Issues](#issues).
-5. **Residual ACF:** plotted after skipping the first 14 residuals, which are distorted by the differencing at the start.
-6. **Forecast:** 28 days ahead with a 95% interval.
-7. **Test errors:** MAPE 2.26%, ME +1,504.
+1. **ACF:** the raw series' autocorrelation decays very slowly (about 0.91 at lag 1, still about 0.28 at lag 35), so the series isn't stationary and needs differencing.
+2. **Differenced ACF/PACF:** after a first difference and a 7-day seasonal difference, there are spikes at lags 1 and 7, which suggests low-order regular and seasonal terms.
+3. **Order search:** `pm.auto_arima(train, seasonal=True, m=7, trace=True)`, as in the class example. Its stepwise search by AIC chose ARIMA(1,1,2)(0,0,2)₇ with no constant, AIC 21,050.4. It took one regular difference (d = 1) but no seasonal difference (D = 0), and models the week with two seasonal MA terms instead.
+4. **Fit:** all five coefficients are significant, but statsmodels warns that the covariance matrix is near-singular, so the standard errors aren't reliable. The Ljung-Box p-value at lag 1 is 0.53.
+5. **Residual ACF:** plotted after skipping the first residual (d + D × 7 = 1 start-up residual). Spikes remain at weekly lags 14, 21, 28 and 35, so part of the weekly pattern is not captured.
+6. **Forecast:** 28 days ahead with a 95% interval. Its weekend dips are shallow, and because the two seasonal MA terms reach back only 14 days, after about two weeks the forecast has no weekly shape left and goes flat.
+7. **Test errors:** MAPE 3.28%, ME −1,126.
 
 ### Comparison
 
 | Model | ME | MAE | RMSE | MAPE |
 |---|---|---|---|---|
-| **ARIMA** | 1,504 | **1,999** | **3,345** | **2.26%** |
-| Holt-Winters | **703** | 2,135 | 3,374 | 2.43% |
+| **Holt-Winters** | +2,193 | **2,735** | 4,327 | **3.08%** |
+| ARIMA | −1,126 | 2,773 | **3,542** | 3.28% |
 | Regression | −3,451 | 3,826 | 4,556 | 4.48% |
 
-On this single test window, ARIMA and Holt-Winters are nearly tied and both are well ahead of the regression.
+On this single test window Holt-Winters has the lowest MAPE and ARIMA the lowest RMSE. The two are close, and both are well ahead of the regression.
 
 ---
 
-## 2. Additional performance analysis
+## 2. Forecasting the Change
 
-These figures were computed separately from the notebook. They reuse the notebook's three models with the same settings and do not add any new forecasting method.
+### Change series
 
-### 2.1 Errors by test week
+- `change_ts` is the day-over-day change in average daily load: 1,094 values, mean +15 MW, standard deviation 5,473 MW, from −19,413 to +20,958 MW.
+- The moving averages and decomposition are the same as for the load. The decomposition stays additive, because changes go below zero and a multiplicative model needs positive values.
+- The same 28 test days are held out. MAPE is added to the error measures, dividing by the size of each change.
 
-MAPE in %, ME in MW. A negative ME means the model forecast too high.
+### Models
 
-| Week | Actual mean | Regression MAPE | Regression ME | Holt-Winters MAPE | Holt-Winters ME | ARIMA MAPE | ARIMA ME |
-|---|---|---|---|---|---|---|---|
-| W1 (Oct 20–26) | 83,754 | 2.1 | −1,791 | 1.5 | −1,233 | **1.2** | −146 |
-| W2 (Oct 27–Nov 2) | 83,543 | 4.6 | −3,816 | 1.8 | −1,444 | **0.6** | −305 |
-| W3 (Nov 3–9) | 85,502 | 7.4 | −6,296 | **1.0** | +515 | 1.5 | +1,247 |
-| W4 (Nov 10–16) | 89,960 | **3.8** | −1,901 | 5.5 | +4,973 | 5.7 | +5,219 |
+- **Regression:** `change_mw ~ trend + C(month) + C(weekday)`, R² = 0.344.
+  - Relative to Monday, the change is 5,258 to 11,601 MW lower on every other day, lowest on Saturday. Load rises from Sunday to Monday and falls into the weekend.
+  - No month is significant (p ≥ 0.13), and the trend is zero (p = 0.92).
+- **Holt-Winters:** additive trend and additive 7-day season. α = 0.0006, β = 0.0006, γ = 0.066: the level and trend stay near zero, and the weekly pattern updates slowly.
+- **ARIMA:** `auto_arima` chose ARIMA(0,0,1)(1,0,1)₇ with a constant.
+  - The seasonal AR (1.000) and seasonal MA (−0.999) cancel each other out, so the model sits on the stationarity boundary and its standard errors aren't reliable.
+  - The Ljung-Box p-value at lag 1 is 0.04, so some day-to-day pattern is left.
 
-- **ARIMA and Holt-Winters are very accurate for three weeks** (MAPE of 1.5% or less), then miss in week 4. Load rose about 4,500 MW above the earlier weeks, and both models kept forecasting the previous level. From Nov 13 to 16 they under-forecast by 6,400 to 9,900 MW a day. The cause is most likely colder weather, which none of the models can see.
-- **The regression jumps on November 1.** Its month dummy switches from October (−26,250) to November (−20,120), which raises the forecast by about 6,100 MW overnight. Actual load didn't change, so its daily error went from −2,391 on Oct 31 to −7,956 on Nov 1 and stayed near −5,000 to −8,000 for 11 days.
-- **The regression's good week 4 is luck.** It was too high all November, and the cold spell caught up with its forecast. It was right for the wrong reason.
+### Comparison
 
-### 2.2 Weekdays vs weekends
+| Model | ME | MAE | RMSE | MAPE |
+|---|---|---|---|---|
+| **ARIMA** | +311 | **947** | 1,376 | **162.4%** |
+| Regression | +2 | 1,026 | **1,349** | 200.0% |
+| Holt-Winters | +569 | 1,487 | 2,039 | 247.4% |
 
-| Model | Weekday MAPE | Weekend MAPE |
-|---|---|---|
-| Regression | 4.60% | 4.19% |
-| Holt-Winters | 1.98% | 3.55% |
-| ARIMA | 1.70% | 3.65% |
-
-Holt-Winters and ARIMA look worse on weekends. However, there are only 8 weekend days in the test set and the largest misses fall on Nov 14–15, so this probably reflects the week-4 level shift, not a real weekend weakness.
-
-### 2.3 Prediction intervals
-
-| Model | Actuals inside the 95% interval | Width on day 1 | Width on day 28 |
-|---|---|---|---|
-| Regression | 28 / 28 | 32,241 MW | 32,301 MW |
-| ARIMA | 28 / 28 | 17,262 MW | 135,662 MW |
-| Holt-Winters | No interval | n/a | n/a |
-
-- Both intervals contain every actual value, but mainly because they are wide.
-- **The regression's interval stays the same width at every horizon.** Its residuals are strongly autocorrelated (see 2.4), so the standard errors behind it are not reliable.
-- **ARIMA's interval widens quickly.** By week 4 it is ±68,000 MW around a forecast of about 85,000 MW, which tells you almost nothing. This is how a twice-differenced model behaves: uncertainty builds up like a random walk.
-
-### 2.4 Fit on the training data
-
-| Model | Training MAPE | Training RMSE | Lag-1 residual autocorrelation | Ljung-Box p (lag 7) | Ljung-Box p (lag 14) |
-|---|---|---|---|---|---|
-| Regression | 6.27% | 8,062 | 0.82 | < 0.001 | < 0.001 |
-| Holt-Winters | 3.56% | 4,557 | 0.29 | < 0.001 | < 0.001 |
-| ARIMA | 3.43% | 4,468 | 0.02 | < 0.001 | < 0.001 |
-
-- The fitted values aren't like-for-like. Holt-Winters and ARIMA predict each training day from the day before. The regression does not use the previous day's load at all, so its training error is naturally larger.
-- **Regression:** the Durbin-Watson statistic is 0.37 and the lag-1 residual autocorrelation is 0.82. Each day's error is very close to the day before's. This breaks the OLS assumption of independent errors, so the p-values and intervals are too confident.
-- **ARIMA** removes the lag-1 autocorrelation, but Ljung-Box tests still find structure at lags 7 and 14. Some weekly pattern is left in the residuals.
-- **Holt-Winters** leaves noticeable lag-1 autocorrelation (0.29).
-
-### 2.5 Rolling-origin backtest
-
-A single 28-day test window is weak evidence for picking a winner. So all three models were refit and re-tested on **13 consecutive 28-day windows** covering the last year (2025-11-18 to 2026-11-16). Before each window, each model was trained on all data up to that window's start. The last window is the notebook's test set. The ARIMA order was kept at (1,1,1)(1,1,1)₇ in every window, not re-selected each time.
-
-MAPE (%) per window, best in bold:
-
-| Window | Regression | Holt-Winters | ARIMA |
-|---|---|---|---|
-| 2025-11-18 – 12-15 | **7.15** | 10.44 | 8.74 |
-| 2025-12-16 – 2026-01-12 | **8.32** | 25.92 | 30.03 |
-| 2026-01-13 – 02-09 | **11.83** | 12.98 | 13.63 |
-| 2026-02-10 – 03-09 | **6.47** | 24.87 | 22.39 |
-| 2026-03-10 – 04-06 | 5.55 | **5.18** | 12.03 |
-| 2026-04-07 – 05-04 | 5.24 | **3.17** | 3.30 |
-| 2026-05-05 – 06-01 | 8.12 | 6.05 | **5.11** |
-| 2026-06-02 – 06-29 | **8.84** | 14.57 | 13.96 |
-| 2026-06-30 – 07-27 | 7.56 | **6.99** | 10.63 |
-| 2026-07-28 – 08-24 | 5.78 | **4.49** | 5.98 |
-| 2026-08-25 – 09-21 | 8.86 | **8.44** | 11.33 |
-| 2026-09-22 – 10-19 | 7.31 | 8.22 | **4.96** |
-| 2026-10-20 – 11-16 (notebook test) | 4.48 | 2.43 | **2.26** |
-
-Summary over the 13 windows:
-
-| | Regression | Holt-Winters | ARIMA |
-|---|---|---|---|
-| Mean MAPE | **7.35%** | 10.29% | 11.10% |
-| Median MAPE | **7.31%** | 8.22% | 10.63% |
-| Worst MAPE | **11.83%** | 25.92% | 30.03% |
-| Mean RMSE | **8,919** | 12,178 | 12,885 |
-| Mean ME | −148 | +144 | +221 |
-| Windows won | 5 | 5 | 3 |
-
-**Over a full year, the ranking reverses.** The regression is the most accurate on average and by far the most consistent. Its worst window (11.8%) is better than the worst of either other model (26% and 30%).
-
-The reason is how each model forecasts:
-
-- **Holt-Winters and ARIMA carry the latest level forward** and add the weekly pattern on top. That works when demand is flat over the next four weeks, as in spring, early autumn and the notebook's test window. It fails when a window crosses a seasonal turn: heading into the winter peak (Dec–Jan, 26–30% MAPE), coming out of it (Feb–Mar, 22–25%), or heading into summer (June, 14–15%).
-- **The regression knows the yearly shape** through its month dummies, so it never strays far. However, it can't adapt to the current level of demand, and its forecast jumps at each month boundary.
-
-**The notebook's test window, late October to mid-November, is the best case for Holt-Winters and ARIMA.** It is one of the flattest periods of the year. Their 2.3–2.4% MAPE there does not represent their typical 28-day accuracy.
+ARIMA has the lowest MAPE and MAE, the regression the lowest RMSE. MAPE is in the hundreds of percent because many daily changes are close to zero, so a normal-sized miss on those days is a very large percentage.
 
 ---
 
-## 3. Issues
+## 3. Backtest
 
-1. **The regression's statistical tests aren't reliable.** With strongly autocorrelated residuals (DW 0.37), the coefficient p-values and the 95% interval overstate how certain the model is.
-2. **ARIMA's seasonal MA term is at its limit.** `ma.S.L7 = −0.9999` almost exactly cancels the 7-day seasonal difference, so the model is effectively treating the weekly pattern as fixed. Together with the near-singular covariance warning, this means the standard errors in that summary shouldn't be relied on.
-3. **Holt-Winters hit the edge of its allowed range.** φ is at statsmodels' lower limit of 0.8 and β = 0. The optimizer wanted an even flatter trend.
-4. **Holt-Winters has no prediction interval,** so the three forecast plots don't show uncertainty consistently.
-5. **No weather data.** Temperature drives most of the remaining error, including the week-4 miss in the test set and the large winter misses in the backtest.
+A single 28-day window is weak evidence for picking a winner. `model_evaluation.ipynb` refits all three models on 13 consecutive 28-day windows covering the last year (2025-11-18 to 2026-11-16); the last window is the notebook's test set. Full results and tests are in `forecast_evaluation.md`.
 
-## 4. Conclusion
+| Mean MAPE over 13 windows | Regression | Holt-Winters | ARIMA |
+|---|---|---|---|
+| Load | **7.35%** | 11.03% | 10.29% |
+| Change | 276.9% | 252.3% | **221.7%** |
+
+- **For the load, the ranking reverses.** Holt-Winters and ARIMA carry the latest level forward, which works in flat periods like the test window but misses by 17–29% when a window crosses into or out of winter. The regression knows the yearly shape through its month dummies, and its worst window MAPE is 11.83%.
+- **For the change,** ARIMA ranks first by MAPE, but its squared errors are not significantly different from the other two.
+
+---
+
+## 4. Issues
+
+1. **The regression's statistical tests aren't reliable.** With strongly autocorrelated residuals (Durbin-Watson 0.37), the coefficient p-values and the 95% interval overstate how certain the model is.
+2. **The load ARIMA leaves part of the weekly pattern unmodelled.** `auto_arima` chose no seasonal difference and two seasonal MA terms, so the residuals still have spikes at weekly lags and the forecast goes flat after about two weeks. Its covariance matrix is also near-singular.
+3. **The change ARIMA is on a boundary.** Its seasonal AR (1.000) and MA (−0.999) cancel, and its covariance matrix is singular.
+4. **Holt-Winters adapts only its level.** α = 1 and γ ≈ 0 mean "yesterday's level times a fixed weekly factor", and it has no prediction interval.
+5. **MAPE is unstable for the change series,** because many actual changes are near zero.
+6. **No weather data.** Temperature drives most of the remaining error, including the large winter misses in the backtest.
+
+## 5. Conclusion
 
 - **Cleaning:** very little was needed. There were no missing values or gaps. `is_verified` was dropped, and averaging to EPT days handled the 23-hour and 25-hour daylight saving days.
-- **Initial review:** the SMA and EMA show a strong annual cycle with summer and winter peaks. The decomposition adds a clear weekly cycle (weekends about 5,000 MW lower) and a rising trend of about 7% over two years.
-- **On the 28-day test set,** ARIMA was most accurate (MAPE 2.26%), just ahead of Holt-Winters (2.43%). The regression was weakest (4.48%) and forecast November too high.
-- **Across a year of 28-day backtests,** the regression was most accurate (mean MAPE 7.35%, vs 10.29% for Holt-Winters and 11.10% for ARIMA) and never failed badly. Holt-Winters and ARIMA are better over short horizons in flat periods, but miss badly when the season turns.
-- **Which model is "best" depends on the time of year being forecast.** A single test window in a quiet autumn month favors the level-following models. Adding weather data would be the most useful improvement for all three.
+- **Initial review:** the SMA and EMA show a strong annual cycle with summer and winter peaks. The multiplicative decomposition adds a weekly cycle (weekends about 5% below an average day), and the regression trend adds about 3,300 MW a year.
+- **On the 28-day test set,** Holt-Winters had the lowest MAPE (3.08%), just ahead of ARIMA (3.28%). The regression was weakest (4.48%) and forecast November too high.
+- **Across a year of 28-day backtests,** the regression was most accurate for the load (mean MAPE 7.35%, vs 10.29% for ARIMA and 11.03% for Holt-Winters) and never failed badly.
+- **For the change,** ARIMA ranks first by MAPE, but the three models are statistically tied.
+- **Which model is "best" depends on the horizon and the time of year.** Adding weather data would be the most useful improvement for all three.

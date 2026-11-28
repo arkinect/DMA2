@@ -1,11 +1,12 @@
 # Forecast Evaluation
 
-Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `model_evaluation.ipynb`, which uses the same models and settings.
+Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `model_evaluation.ipynb`, which fits the same models with the same settings.
 
 **Method**
 - **Test window:** the notebook's 28 days, 2026-10-20 to 2026-11-16.
-- **Backtest:** 13 consecutive 28-day windows, 2025-11-18 to 2026-11-16 (364 forecast days). Each model is refit on all data before each window. The last window is the test window.
-- **Model vs model:** Diebold-Mariano test on squared errors, with HAC standard errors (27 lags). p < 0.05 means one model's errors are reliably smaller.
+- **Backtest:** 13 consecutive 28-day windows, 2025-11-18 to 2026-11-16 (364 forecast days). Each model is refit on all data before each window. The last window is the test window. The ARIMA orders are the ones `auto_arima` chose in the notebook, kept the same in every window.
+- **Ranking:** by MAPE.
+- **Model vs model:** Diebold-Mariano test on squared errors, with HAC standard errors (27 lags). p < 0.05 means one model's errors are reliably smaller. With 27 lags on only 28 days the test isn't reliable on the test window alone, so only backtest p-values are used below.
 - **Benchmark:** seasonal naive, which repeats the last 7 days. It's a yardstick only, not a candidate model.
 
 ---
@@ -16,31 +17,33 @@ Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `mo
 
 | | Regression | Holt-Winters | ARIMA | Seasonal naive |
 |---|---|---|---|---|
-| Test window MAPE | 4.48% | 2.43% | **2.26%** | 4.95% |
-| Backtest mean MAPE | **7.35%** | 10.29% | 11.10% | 10.91% |
-| Backtest RMSE | **9,459** | 14,038 | 14,838 | 14,640 |
-| Worst window MAPE | **11.83%** | 25.92% | 30.03% | 23.43% |
-| Windows beating seasonal naive | **11 / 13** | 7 / 13 | 8 / 13 | – |
+| Test window MAPE | 4.48% | **3.08%** | 3.28% | 4.95% |
+| Backtest mean MAPE | **7.35%** | 11.03% | 10.29% | 10.91% |
+| Backtest median MAPE | **7.31%** | 7.84% | 7.34% | 12.12% |
+| Worst window MAPE | **11.83%** | 29.29% | 23.14% | 23.43% |
+| Backtest RMSE | **9,459** | 14,883 | 13,240 | 14,640 |
+| Windows won (MAPE) | **6** | 4 | 3 | – |
+| Windows beating seasonal naive (RMSE) | **11 / 13** | 6 / 13 | 10 / 13 | – |
 
 **How we know**
-- ARIMA wins the test window, but not significantly:
-  - vs regression: p = 0.18
-  - vs Holt-Winters: p = 0.76
-  - 28 days is too few to separate the models.
+- Holt-Winters wins the test window, but a single 28-day window can't separate the models.
 - Over the backtest, regression's errors are significantly smaller than:
-  - Holt-Winters: p = 0.020
-  - ARIMA: p = 0.012
+  - Holt-Winters: p = 0.018
+  - ARIMA: p = 0.007
   - seasonal naive: p = 0.001
-- Holt-Winters and ARIMA do not beat seasonal naive over the year (p = 0.63 and p = 0.90).
+- ARIMA and Holt-Winters are not significantly different (p = 0.18).
+- Neither Holt-Winters nor ARIMA beats seasonal naive over the year (p = 0.87 and p = 0.06).
 
 **Why**
-- **Regression:** its month dummies encode the annual cycle (±20,000 MW), so it stays near the seasonal norm.
+- **Regression:** its month dummies encode the annual cycle, so it stays near the seasonal norm.
 - **Holt-Winters and ARIMA:** they carry the last level forward and add a weekly pattern.
   - That works in flat periods. The test window (late Oct to mid Nov) is one, which is why they look good there.
-  - It fails when the season turns: 26–30% MAPE in Dec–Jan and 22–25% in Feb–Mar.
-- **Exception, the first 1–3 days:** ARIMA is better because it uses yesterday's load and the regression doesn't.
-  - Day-1 MAE: ARIMA 3,674 MW vs regression 8,924 MW.
-  - Over the full 28 days, regression is better.
+  - It fails when the season turns: Holt-Winters 29.29% in Dec–Jan and 26.37% in Feb–Mar, ARIMA 17.40% and 23.14%.
+- **Exception, the first days:** Holt-Winters and ARIMA use yesterday's load and the regression doesn't.
+  - Day-1 MAE: Holt-Winters 4,323 MW, ARIMA 4,423 MW, regression 8,924 MW.
+  - Days 1–3: ARIMA 6,524 MW, regression 7,525 MW.
+  - From days 1–7 on, the regression is better (5,710 MW vs 7,742 and 7,848).
+  - Each horizon has only 13 forecasts, one per window, so these splits are rough.
 
 ### Can the regression be trusted?
 
@@ -49,7 +52,7 @@ Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `mo
 - **With autocorrelation-robust (HAC) errors:**
   - month dummies jointly: p < 1e-100
   - weekday dummies jointly: p < 1e-39
-  - trend (+9.1 MW/day): p < 0.001
+  - trend (+9.11 MW/day): p < 0.001
 - It significantly beats every alternative over the backtest.
 
 **What doesn't**
@@ -61,78 +64,72 @@ Models from `energy_demand_forecasting.ipynb`. Every figure below comes from `mo
   - Tuesday to Friday vs Monday: p = 0.02 to 0.84
 - **Non-normal residuals:** Jarque-Bera p < 1e-17.
 - **Overconfident interval:** the 95% interval covers only 89.3% of backtest actuals, and it's ±15,800 MW wide.
-- **Steps at month boundaries:** the forecast jumps when the month changes (+6,100 MW on 2026-11-01). Actual load doesn't.
+- **Steps at month boundaries:** the forecast jumps by 6,125 MW from October to November, the gap between the two month coefficients.
 - **Blind to current conditions:** it uses no recent load and no weather.
 
 **Verdict**
 - It's the best of the three for a 28-day horizon, by a significant margin.
-- It's the only model that reliably beats seasonal naive.
+- It's the only model that significantly beats seasonal naive.
 - It's still a mediocre predictor: the typical miss is about 7,300 MW (7.35%).
 - Its per-coefficient p-values and its interval are overconfident.
-- For next-day forecasts, use ARIMA.
+- For next-day forecasts, use Holt-Winters or ARIMA.
 
 ---
 
 ## 2. Predicting the Next Change (day-over-day change in daily load)
 
-### Best model: ARIMA(1,0,1)(0,1,1)₇, but only narrowly, and statistically tied with the regression
+### Best model by MAPE: ARIMA(0,0,1)(1,0,1)₇, but statistically tied with the other two
 
 | | Regression | Holt-Winters | ARIMA | Seasonal naive |
 |---|---|---|---|---|
-| Test window RMSE | **1,349** | 1,811 | 1,386 | 4,215 |
-| Test window direction correct | 67.9% | **75.0%** | 64.3% | 46.4% |
-| Backtest RMSE | 4,752 | 4,808 | **4,725** | 6,437 |
-| Backtest MAE | 3,540 | 3,620 | **3,510** | 5,112 |
-| Backtest direction correct | 66.5% | **66.8%** | 65.7% | 58.5% |
-| Windows won (RMSE) | 4 | 5 | 4 | – |
-| Day-1 MAE | 4,166 | 4,405 | **3,180** | 5,564 |
+| Test window MAPE | 200.0% | 247.4% | **162.4%** | 1,046.8% |
+| Test window RMSE | **1,349** | 2,039 | 1,376 | 4,215 |
+| Backtest mean MAPE | 276.9% | 252.3% | **221.7%** | 464.4% |
+| Backtest median MAPE | 134.2% | 142.7% | **126.5%** | 286.8% |
+| Backtest RMSE | 4,752 | 4,830 | **4,730** | 6,437 |
+| Backtest MAE | 3,540 | 3,657 | **3,510** | 5,112 |
+| Backtest direction correct | 66.5% | **67.3%** | 65.1% | 58.5% |
+| Windows won (MAPE) | 1 | 3 | **9** | – |
+| Day-1 MAE | 4,166 | 4,500 | **3,213** | 5,564 |
+
+**Why the MAPE values are so large:** MAPE divides each error by the actual change, and on many days load barely changes. A miss of a few thousand MW on such a day counts as hundreds of percent. In the Feb–Mar window every model is above 1,000%. Read MAPE here as a ranking, not as a typical size of miss; for that, use MAE.
 
 **How we know**
-- ARIMA has the lowest backtest RMSE, MAE and day-1 error.
-- Over the backtest, none of the three is significantly better than another:
-  - ARIMA vs regression: p = 0.26
-  - ARIMA vs Holt-Winters: p = 0.16
-  - regression vs Holt-Winters: p = 0.39
-- On the test window:
-  - ARIMA and regression both beat Holt-Winters (p < 0.001).
-  - They don't beat each other (p = 0.55).
-- All three beat seasonal naive in all 13 windows (p < 0.001).
+- ARIMA has the lowest backtest MAPE, RMSE, MAE and day-1 error, and it wins 9 of the 13 windows by MAPE.
+- On squared errors, none of the three is significantly better than another:
+  - ARIMA vs regression: p = 0.56
+  - ARIMA vs Holt-Winters: p = 0.15
+  - regression vs Holt-Winters: p = 0.31
+- All three beat seasonal naive (p < 0.001), with a lower RMSE in all 13 windows.
 
 **Why**
-- **The weekday pattern dominates:** Monday is +6,300 MW and Saturday −5,200 MW. All three models capture it, so their accuracy converges.
+- **The weekday pattern dominates:** relative to Monday, the change is 5,258 to 11,601 MW lower on every other day, lowest on Saturday. All three models capture it, so their accuracy converges.
 - **Nothing else in the calendar predicts the change:**
   - month dummies jointly: HAC p = 0.14
   - trend: p = 0.90
-- **ARIMA's edge on day 1:** it also uses yesterday's error (its AR and MA terms are significant).
+- **ARIMA's edge on day 1:** it also uses yesterday's error (its MA term, 0.49).
 
 ### Can ARIMA be trusted?
 
 **What holds up**
-- **Coefficients,** all p < 0.001:
-  - ar.L1 = −0.19
-  - ma.L1 = 0.63
-  - ma.S.L7 = −1.00
 - It beats seasonal naive (p < 0.001).
-- **Direction:** correct 65.7% of the time, against 50% for a coin flip (binomial p < 1e-8).
-- **Variance explained:** out of sample, 32% of the variance in daily change, measured against forecasting zero change.
+- **Direction:** correct on 237 of 364 days (65.1%), against 50% for a coin flip (binomial p < 1e-8). That p-value is too small, though: days in the same window come from one forecast, so they aren't independent. Repeating last week's changes already gets 58.5%.
+- **Variance explained:** out of sample, 31.8% of the variance in daily change, measured against forecasting zero change.
 
 **What doesn't**
-- **ma.S.L7 = −1.000 is on the invertibility boundary.**
-  - In effect, the model treats the weekly pattern as fixed.
-  - Its standard errors and p-values are unreliable.
-- **Weekly structure is left in the residuals:**
-  - lag 1 is clean: Ljung-Box p = 0.62
-  - lags 7 and 14 are not: p < 1e-6
-- **Non-normal residuals:** Jarque-Bera p < 1e-11.
-- **Overconfident interval:** the 95% interval covers 91.2%.
+- **The seasonal terms cancel:** ar.S.L7 = 1.000 and ma.S.L7 = −0.999.
+  - The model sits on the stationarity boundary, and in effect it treats the weekly pattern as fixed.
+  - The covariance matrix is singular, so its standard errors and p-values are unreliable.
+- **Pattern left in the residuals:** Ljung-Box p = 0.04 at lag 1 and p < 0.001 at lags 7 and 14.
+- **Non-normal residuals:** Jarque-Bera p < 0.001.
+- **Overconfident interval:** the 95% interval covers 92.9%.
 - **Not significantly better than the regression or Holt-Winters.** "Best" here is a ranking, not a proven difference.
 - **Most of the change is unexplained:**
   - 68% of the variance in daily change isn't explained.
   - The typical miss is 3,510 MW, against a typical actual change of 4,431 MW.
-- **Direction skill is mostly the weekday pattern:** repeating last week's changes already gets 58.5%.
-- **On the test window alone,** its 64.3% direction accuracy is not significant (p = 0.18).
+- **On the test window alone,** its direction accuracy is 60.7% (17 of 28), which is not significant (p = 0.34).
 
 **Verdict**
 - **Real but limited skill:** it predicts the weekday shape of the change, not the weather-driven part.
-- **The regression is an equally good choice:** same accuracy, simpler, and no parameter on a boundary.
+- **The regression is an equally good choice** on squared error: simpler, and no parameter on a boundary.
 - **Don't rely on it for any single day's direction:** it's wrong about 1 day in 3.
